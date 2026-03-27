@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Passé Composé : Decision Tree</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Source+Code+Pro:wght@500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { 
+            font-family: 'Outfit', sans-serif; 
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            overflow-x: hidden;
+            opacity: 0; 
+            min-height: 100vh;
+            color: #334155;
+        }
+        
+        html { scroll-behavior: smooth; }
+
+        /* Ambient Background */
+        .blob {
+            position: absolute;
+            filter: blur(80px);
+            z-index: -1;
+            opacity: 0.3;
+            animation: move 20s infinite alternate ease-in-out;
+        }
+        @keyframes move {
+            from { transform: translate(0, 0) scale(1); }
+            to { transform: translate(50px, -50px) scale(1.1); }
+        }
+
+        /* Glass Cards */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 1);
+        }
+
+        /* Hide Scrollbar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Sidebar ToC */
+        #toc-sidebar {
+            transition: all 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+            transform-origin: top left;
+        }
+        .toc-hidden { opacity: 0; transform: scale(0.95) translateY(-10px); pointer-events: none; }
+        .toc-visible { opacity: 1; transform: scale(1) translateY(0); pointer-events: auto; }
+
+        /* --- TREE NODES (Rectangular) --- */
+        .tree-node {
+            cursor: pointer;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            z-index: 10;
+            width: 240px; /* Fixed width for rectangular look */
+            text-align: left;
+        }
+        
+        /* Interactive States */
+        .node-hover:hover { transform: translateY(-4px) scale(1.02); box-shadow: 0 15px 30px -5px rgba(0,0,0,0.1); }
+        .node-active { transform: scale(1.05); z-index: 20; }
+        
+        /* The "Gray Out" Effect for unselected siblings */
+        .node-dimmed {
+            opacity: 0.4;
+            filter: grayscale(100%) blur(1px);
+            transform: scale(0.95);
+            pointer-events: auto; /* Still clickable to switch */
+        }
+        .node-dimmed:hover {
+            opacity: 0.8;
+            filter: grayscale(50%) blur(0px);
+            transform: scale(0.98);
+        }
+
+        /* Sprout Animation */
+        .node-sprout { opacity: 0; animation: sprout 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+        @keyframes sprout {
+            0% { transform: translateY(-20px) scale(0.8); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        /* Result Panel Transitions */
+        .slide-up { animation: slideUp 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+        @keyframes slideUp {
+            0% { transform: translateY(40px); opacity: 0; }
+            100% { transform: translateY(0); opacity: 1; }
+        }
+
+        .fade-in { animation: fadeIn 0.6s ease forwards; }
+        @keyframes fadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+
+        /* Page Entry */
+        .page-enter-bottom { animation: slideInBottom 0.6s cubic-bezier(0.25, 1, 0.2, 1) forwards; }
+        @keyframes slideInBottom { 
+            from { transform: translateY(50px); opacity: 0; } 
+            to { transform: translateY(0); opacity: 1; } 
+        }
+
+        /* Beautiful Tables for Grammar */
+        .grammar-table { width: 100%; text-align: left; border-collapse: separate; border-spacing: 0; }
+        .grammar-table th { background-color: rgba(241, 245, 249, 0.8); padding: 12px 16px; font-weight: 700; color: #475569; border-bottom: 2px solid #e2e8f0; }
+        .grammar-table td { padding: 12px 16px; border-bottom: 1px solid #f1f5f9; }
+        .grammar-table tr:last-child td { border-bottom: none; }
+        .grammar-table tr:hover td { background-color: rgba(248, 250, 252, 0.5); }
+    </style>
+</head>
+<body class="page-enter-bottom">
+
+    <!-- 🌟 TABLE OF CONTENTS TRIGGER 🌟 -->
+    <div id="toc-trigger" class="fixed top-6 left-6 z-[100] p-3 w-[52px] h-[52px] bg-white/90 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200 cursor-pointer hover:scale-105 flex flex-col justify-center items-center gap-1.5 transition-all">
+        <div class="w-5 h-[2.5px] bg-slate-800 rounded-full"></div>
+        <div class="w-5 h-[2.5px] bg-slate-800 rounded-full"></div>
+        <div class="w-5 h-[2.5px] bg-slate-800 rounded-full w-3 self-start ml-[3px]"></div>
+    </div>
+
+    <!-- 🌟 TABLE OF CONTENTS SIDEBAR 🌟 -->
+    <div id="toc-sidebar" class="toc-hidden fixed top-6 left-6 w-[340px] max-h-[calc(100vh-3rem)] bg-white/95 backdrop-blur-xl rounded-[2rem] shadow-2xl border border-slate-100 z-[105] flex flex-col overflow-y-auto no-scrollbar">
+        <div class="p-8 pb-10">
+            <a href="index.html" class="w-full mb-8 border-2 border-slate-200 text-slate-700 rounded-2xl py-3 px-4 flex items-center justify-center gap-2 hover:bg-slate-50 transition-colors font-bold shadow-sm">
+                ← Back to Simulator
+            </a>
+            <div class="space-y-6">
+                <div class="flex items-start gap-4 opacity-50">
+                    <div class="flex-shrink-0 w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center font-bold text-slate-500 text-sm mt-0.5">1</div>
+                    <div class="flex-grow"><span class="font-bold text-slate-500">The Simulator</span></div>
+                </div>
+                <div class="flex items-start gap-4">
+                    <div class="flex-shrink-0 w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center font-bold text-emerald-600 text-sm mt-0.5">2</div>
+                    <div class="flex-grow">
+                        <span class="font-bold text-emerald-700 text-[1.05rem]">The Decision Tree</span>
+                        <p class="text-xs text-slate-400 mt-1">How to use the Passé Composé</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Blobs -->
+    <div class="blob bg-emerald-200 w-[500px] h-[500px] left-[-100px] top-[10%]"></div>
+    <div class="blob bg-purple-200 w-[600px] h-[600px] right-[-100px] top-[40%]" style="animation-delay: -5s;"></div>
+    <div class="blob bg-rose-200 w-[400px] h-[400px] left-[20%] bottom-[-50px]" style="animation-delay: -10s;"></div>
+
+    <div class="max-w-[1400px] mx-auto px-6 py-12 pt-24 flex flex-col items-center">
+        
+        <!-- Header -->
+        <header class="text-center mb-10 w-full max-w-3xl relative z-20 fade-in">
+            <div class="inline-flex items-center gap-2 p-2 bg-white/80 rounded-full mb-4 px-5 text-slate-600 font-bold text-xs tracking-widest uppercase shadow-sm border border-slate-200">
+                Grammar Blueprint
+            </div>
+            <h1 class="text-4xl md:text-6xl font-black mb-6 tracking-tight text-slate-800">
+                How to use the <br><span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-500">Passé Composé</span>
+            </h1>
+            <p class="text-lg text-slate-500 font-medium">
+                A logical, step-by-step process. Click the blocks to expand the tree, discover verb groups, and master the irregulars.
+            </p>
+        </header>
+
+        <!-- THE TREE ARENA -->
+        <section class="w-full mb-16 z-10 relative fade-in" style="animation-delay: 0.2s;">
+            <div class="glass-card rounded-[3rem] p-8 md:p-14 shadow-xl relative border-t-4 border-emerald-400 w-full overflow-hidden">
+                <div class="overflow-x-auto no-scrollbar pb-10 w-full cursor-grab active:cursor-grabbing">
+                    <div id="tree-canvas" class="relative min-w-[1000px] mx-auto pt-4 pb-12 flex flex-col items-center select-none">
+                        
+                        <!-- SVG Lines -->
+                        <svg id="tree-svg" class="absolute top-0 left-0 w-full h-full pointer-events-none z-0">
+                            <defs id="svg-defs"></defs>
+                        </svg>
+                        
+                        <!-- Dynamic Rows -->
+                        <div class="relative z-10 flex flex-col items-center w-full gap-[4rem]">
+                            <div id="row-0" class="flex justify-center gap-6 w-full relative z-[15]"></div>
+                            <div id="row-1" class="flex justify-center gap-8 w-full relative z-[14]"></div>
+                            <div id="row-2" class="flex justify-center gap-8 w-full flex-wrap relative z-[13]"></div>
+                            <div id="row-3" class="flex justify-center gap-6 w-full flex-wrap relative z-[12]"></div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- THE RESULT PANEL (Where Tables Go) -->
+        <section id="result-panel" class="w-full max-w-5xl mb-32 hidden opacity-0 transition-opacity duration-300 z-20 relative">
+            <div class="glass-card p-8 md:p-12 rounded-[2.5rem] shadow-2xl border border-white relative overflow-hidden">
+                <div id="panel-top-bar" class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-slate-300 to-slate-400"></div>
+                <div class="relative z-10" id="panel-content">
+                    <!-- Content injected by JS -->
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- 1. TOC LOGIC ---
+        const tocTrigger = document.getElementById('toc-trigger');
+        const tocSidebar = document.getElementById('toc-sidebar');
+        let tocTimeout;
+
+        tocTrigger.addEventListener('mouseenter', () => {
+            clearTimeout(tocTimeout);
+            tocSidebar.classList.replace('toc-hidden', 'toc-visible');
+        });
+        const hideToc = () => {
+            tocTimeout = setTimeout(() => {
+                tocSidebar.classList.replace('toc-visible', 'toc-hidden');
+            }, 800);
+        };
+        tocTrigger.addEventListener('mouseleave', hideToc);
+        tocSidebar.addEventListener('mouseenter', () => clearTimeout(tocTimeout));
+        tocSidebar.addEventListener('mouseleave', hideToc);
+
+        // --- 2. THEMES & DATA ---
+        const themeMap = {
+            root: { bg: 'bg-slate-800', border: 'border-slate-700', text: 'text-white', lightText: 'text-slate-300', svg: '#1e293b' },
+            aux: { bg: 'bg-emerald-500', border: 'border-emerald-600', text: 'text-white', lightText: 'text-emerald-100', svg: '#10b981' },
+            part: { bg: 'bg-purple-600', border: 'border-purple-700', text: 'text-white', lightText: 'text-purple-200', svg: '#9333ea' },
+            agree: { bg: 'bg-amber-500', border: 'border-amber-600', text: 'text-white', lightText: 'text-amber-100', svg: '#f59e0b' },
+            group12: { bg: 'bg-blue-500', border: 'border-blue-600', text: 'text-white', lightText: 'text-blue-100', svg: '#3b82f6' },
+            group3: { bg: 'bg-rose-500', border: 'border-rose-600', text: 'text-white', lightText: 'text-rose-100', svg: '#f43f5e' }
+        };
+
+        const treeData = {
+            id: 'root', label: 'Passé Composé Process', desc: 'Build the tense in 3 steps', theme: 'root',
+            children:[
+                {
+                    id: 'step1', label: '1. Choose Auxiliary', desc: 'Avoir or Être?', theme: 'aux',
+                    children:[
+                        { id: 'aux-avoir', label: 'Avoir', desc: '95% of standard verbs', theme: 'aux', content: {
+                            title: "L'Auxiliaire AVOIR",
+                            body: "<p class='text-lg mb-4'>Use <strong>Avoir</strong> for almost every verb in French. If it's a standard action, it takes Avoir.</p><p class='text-slate-500 italic'>Note: Usually, there is NO agreement of the past participle with Avoir (unless there is a preceding direct object).</p>"
+                        }},
+                        { id: 'aux-etre', label: 'Être', desc: 'Motion & Reflexive verbs', theme: 'aux', content: {
+                            title: "L'Auxiliaire ÊTRE",
+                            body: "<p class='text-lg mb-4'>Use <strong>Être</strong> for the 17 verbs of movement/status change (DR MRS VANDERTRAMP) and for <strong>all reflexive verbs</strong> (se laver, se lever).</p><p class='text-rose-500 font-bold bg-rose-50 p-3 rounded-xl border border-rose-100 inline-block'>⚠️ Agreement Required! The past participle must agree in gender and number with the subject.</p>"
+                        }}
+                    ]
+                },
+                {
+                    id: 'step2', label: '2. Form Participle', desc: 'The verb payload', theme: 'part',
+                    children:[
+                        { id: 'g1', label: '1st Group: -er', desc: 'Regular endings', theme: 'group12', content: {
+                            title: "1st Group Verbs: Regular -er",
+                            body: `
+                                <p class="text-lg text-slate-600 mb-6">These are the most predictable verbs in French.</p>
+                                <div class="bg-blue-50 rounded-2xl p-6 border border-blue-100 mb-6">
+                                    <div class="text-2xl font-mono text-blue-700 font-black mb-2">-er ➜ -é</div>
+                                </div>
+                                <ul class="space-y-3 text-lg font-medium text-slate-700">
+                                    <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-blue-500"></span> Parler ➜ <span class="font-bold text-blue-600 font-mono">parlé</span></li>
+                                    <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-blue-500"></span> Manger ➜ <span class="font-bold text-blue-600 font-mono">mangé</span></li>
+                                    <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-blue-500"></span> Aller ➜ <span class="font-bold text-blue-600 font-mono">allé</span> <span class="text-sm text-slate-400 font-normal italic">(Note: Aller is technically 3rd group, but its participle behaves exactly like 1st group).</span></li>
+                                </ul>
+                            `
+                        }},
+                        { id: 'g2', label: '2nd Group: -ir', desc: 'Regular endings', theme: 'group12', content: {
+                            title: "2nd Group Verbs: Regular -ir",
+                            body: `
+                                <p class="text-lg text-slate-600 mb-6">These verbs follow a strict pattern and have a present participle ending in -issant.</p>
+                                <div class="bg-blue-50 rounded-2xl p-6 border border-blue-100 mb-6">
+                                    <div class="text-2xl font-mono text-blue-700 font-black mb-2">-ir ➜ -i</div>
+                                </div>
+                                <ul class="space-y-3 text-lg font-medium text-slate-700">
+                                    <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-blue-500"></span> Finir ➜ <span class="font-bold text-blue-600 font-mono">fini</span></li>
+                                    <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-blue-500"></span> Choisir ➜ <span class="font-bold text-blue-600 font-mono">choisi</span></li>
+                                    <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-blue-500"></span> Réussir ➜ <span class="font-bold text-blue-600 font-mono">réussi</span></li>
+                                </ul>
+                            `
+                        }},
+                        { id: 'g3', label: '3rd Group', desc: 'The Irregulars', theme: 'group3',
+                            children:[
+                                { id: 's3-u', label: 'Ends in -u', desc: 'attendu, vu, lu...', theme: 'group3', content: {
+                                    title: "Subgroup 1: Ending in -u",
+                                    body: `
+                                        <p class="text-lg text-slate-600 mb-6">This is the largest subgroup of irregular past participles.</p>
+                                        <div class="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+                                            <table class="grammar-table">
+                                                <thead><tr><th>Infinitive Pattern</th><th>Examples</th><th>Past Participle</th></tr></thead>
+                                                <tbody>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-attre / -endre</td><td>attendre, battre, répondre</td><td class="font-bold">attendu, battu, répondu</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-oir</td><td>voir, vouloir, pouvoir, savoir</td><td class="font-bold">vu, voulu, pu, su</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-aître / -ître</td><td>connaître, paraître</td><td class="font-bold">connu, paru</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-ire</td><td>lire, boire, croire</td><td class="font-bold">lu, bu, cru</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">Irregular -ir</td><td>venir, courir, tenir</td><td class="font-bold">venu, couru, tenu</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    `
+                                }},
+                                { id: 's3-i', label: 'Ends in -i', desc: 'parti, ri...', theme: 'group3', content: {
+                                    title: "Subgroup 2: Ending in -i",
+                                    body: `
+                                        <p class="text-lg text-slate-600 mb-6">These are irregular -ir verbs that mimic the 2nd group ending but are conjugated differently in other tenses.</p>
+                                        <div class="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+                                            <table class="grammar-table">
+                                                <thead><tr><th>Infinitive Pattern</th><th>Examples</th><th>Past Participle</th></tr></thead>
+                                                <tbody>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">Irregular -ir</td><td>partir, sortir, dormir, sentir</td><td class="font-bold">parti, sorti, dormi, senti</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-rire</td><td>rire, sourire</td><td class="font-bold">ri, souri</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    `
+                                }},
+                                { id: 's3-s', label: 'Ends in -s', desc: 'pris, mis...', theme: 'group3', content: {
+                                    title: "Subgroup 3: Ending in -s",
+                                    body: `
+                                        <p class="text-lg text-slate-600 mb-6">These participles end in a silent "s" in the masculine singular. <br><span class="text-sm italic">Tip: Put them in the feminine form to hear the 's' (pris -> prise).</span></p>
+                                        <div class="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+                                            <table class="grammar-table">
+                                                <thead><tr><th>Infinitive Pattern</th><th>Examples</th><th>Past Participle</th></tr></thead>
+                                                <tbody>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-prendre</td><td>prendre, apprendre, comprendre</td><td class="font-bold">pris, appris, compris</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-mettre</td><td>mettre, permettre, promettre</td><td class="font-bold">mis, permis, promis</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-seoir</td><td>asseoir</td><td class="font-bold">assis</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    `
+                                }},
+                                { id: 's3-t', label: 'Ends in -t', desc: 'fait, écrit...', theme: 'group3', content: {
+                                    title: "Subgroup 4: Ending in -t",
+                                    body: `
+                                        <p class="text-lg text-slate-600 mb-6">These participles end in a silent "t" in the masculine singular. <br><span class="text-sm italic">Tip: Put them in the feminine form to hear the 't' (fait -> faite).</span></p>
+                                        <div class="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+                                            <table class="grammar-table">
+                                                <thead><tr><th>Infinitive Pattern</th><th>Examples</th><th>Past Participle</th></tr></thead>
+                                                <tbody>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-aire</td><td>faire, défaire</td><td class="font-bold">fait, défait</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-uire</td><td>traduire, conduire, construire</td><td class="font-bold">traduit, conduit, construit</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-crire</td><td>écrire, décrire</td><td class="font-bold">écrit, décrit</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">-indre</td><td>peindre, craindre, éteindre</td><td class="font-bold">peint, craint, éteint</td></tr>
+                                                    <tr><td class="font-mono text-rose-600 font-bold">Specific exception</td><td>dire</td><td class="font-bold">dit</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    `
+                                }},
+                                { id: 's3-out', label: 'The Outliers', desc: 'Total rebels', theme: 'group3', content: {
+                                    title: "Subgroup 5: Outliers / Unique Endings",
+                                    body: `
+                                        <p class="text-lg text-slate-600 mb-6">A few highly irregular verbs have unique past participle forms that don't neatly fit the patterns.</p>
+                                        
+                                        <div class="grid md:grid-cols-2 gap-4 mb-8">
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Être</span> ➜ été</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Naître</span> ➜ né</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Mourir</span> ➜ mort</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Avoir</span> ➜ eu <span class="text-xs text-rose-500 block">(Total phonetic shift)</span></div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Vivre</span> ➜ vécu <span class="text-xs text-rose-500 block">(Classic trap)</span></div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Résoudre</span> ➜ résolu</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Acquérir</span> ➜ acquis</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Coudre</span> ➜ cousu</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Moudre</span> ➜ moulu</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Fuir</span> ➜ fui</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Plaire</span> ➜ plu</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Pleuvoir</span> ➜ plu</div>
+                                            <div class="bg-rose-50 rounded-xl p-4 border border-rose-100"><span class="font-bold">Falloir</span> ➜ fallu</div>
+                                        </div>
+
+                                        <h4 class="font-bold text-xl text-slate-800 mb-3">The "-rir" to "-ert" Outlier Family</h4>
+                                        <p class="text-slate-600 mb-4">Though they end in a silent "t" (making feminine agreements like <em>ouverte</em>), these behave entirely differently from standard -ir verbs:</p>
+                                        <ul class="space-y-2 text-lg font-bold font-mono text-rose-700 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                                            <li>Ouvrir ➜ ouvert</li>
+                                            <li>Couvrir ➜ couvert <span class="text-sm font-sans font-normal text-slate-400 ml-2">(and découvrir ➜ découvert)</span></li>
+                                            <li>Offrir ➜ offert</li>
+                                            <li>Souffrir ➜ souffert</li>
+                                        </ul>
+                                    `
+                                }}
+                            ]
+                        }
+                    ]
+                },
+                {
+                    id: 'step3', label: '3. Agreement', desc: 'Match Gender/Number', theme: 'agree',
+                    children:[
+                        { id: 'ag-avoir', label: 'With Avoir', desc: 'Usually NO agreement', theme: 'agree', content: {
+                            title: "Agreement with AVOIR",
+                            body: "<p class='text-lg mb-4'>The general rule is: <strong>No agreement.</strong> The past participle remains invariable.</p><p class='text-slate-600'><em>Exception:</em> If a Direct Object Precedes the verb (COD placé avant), the participle agrees with that object. (e.g., 'La pomme que j'ai mangé<strong>e</strong>').</p>"
+                        }},
+                        { id: 'ag-etre', label: 'With Être', desc: 'Always agree with Subject', theme: 'agree', content: {
+                            title: "Agreement with ÊTRE",
+                            body: "<p class='text-lg mb-4'>The past participle acts like an adjective. It <strong>must agree</strong> in gender and number with the subject.</p><ul class='list-disc pl-6 space-y-2 text-slate-700 font-bold'><li>Feminine: Add <strong>-e</strong></li><li>Plural: Add <strong>-s</strong></li><li>Feminine Plural: Add <strong>-es</strong></li></ul>"
+                        }}
+                    ]
+                }
+            ]
+        };
+
+        // --- 3. TREE RENDER LOGIC ---
+        const activeNodes = { 0: null, 1: null, 2: null, 3: null };
+        let resizeTimeout;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initTree();
+            window.addEventListener('resize', () => {
+                clearTimeout(resizeTimeout);
+                resizeTimeout = setTimeout(drawAllLines, 100);
+            });
+        });
+
+        function findNodeById(nodes, id) {
+            for(let n of nodes) {
+                if(n.id === id) return n;
+                if(n.children) {
+                    let found = findNodeById(n.children, id);
+                    if(found) return found;
+                }
+            }
+            return null;
+        }
+
+        function initTree() {
+            renderRow(0, [treeData]);
+            // Auto-open root node
+            handleNodeClick(treeData, 0);
+        }
+
+        function handleNodeClick(nodeData, level) {
+            if(activeNodes[level] === nodeData.id && nodeData.children) return;
+
+            activeNodes[level] = nodeData.id;
+            
+            // Clear deeper levels
+            for(let i = level + 1; i <= 3; i++) {
+                activeNodes[i] = null;
+                const row = document.getElementById(`row-${i}`);
+                if(row) row.innerHTML = '';
+            }
+
+            // Update styling for CURRENT row (Rectangular cards logic)
+            const row = document.getElementById(`row-${level}`);
+            Array.from(row.children).forEach(child => {
+                const childId = child.id.replace('node-', '');
+                const relatedData = findNodeById([treeData], childId);
+                const theme = themeMap[relatedData.theme];
+                
+                // Base classes for rectangular card
+                let baseClasses = `tree-node rounded-2xl p-5 border-2 flex flex-col items-start node-hover bg-white`;
+                
+                if(child.id === `node-${nodeData.id}`) {
+                    // Active State
+                    child.className = `${baseClasses} node-active ${theme.bg} ${theme.border} ${theme.text} shadow-xl`;
+                    // Update text colors inside
+                    child.querySelector('.card-title').className = `card-title font-black text-lg mb-1 ${theme.text}`;
+                    if(child.querySelector('.card-desc')) child.querySelector('.card-desc').className = `card-desc text-xs font-bold uppercase tracking-wider ${theme.lightText}`;
+                } else {
+                    // Dimmed State (Grayed out)
+                    child.className = `${baseClasses} node-dimmed border-slate-200`;
+                    child.querySelector('.card-title').className = `card-title font-black text-lg mb-1 text-slate-700`;
+                    if(child.querySelector('.card-desc')) child.querySelector('.card-desc').className = `card-desc text-xs font-bold uppercase tracking-wider text-slate-400`;
+                }
+            });
+
+            // Handle Panel visibility
+            const panel = document.getElementById('result-panel');
+            panel.classList.remove('slide-up');
+            panel.classList.add('hidden');
+            panel.style.opacity = '0';
+
+            if (nodeData.children) {
+                renderRow(level + 1, nodeData.children);
+                setTimeout(drawAllLines, 50);
+                
+                // Scroll down slightly to show children
+                setTimeout(() => {
+                    const childRow = document.getElementById(`row-${level + 1}`);
+                    if(childRow) childRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 200);
+
+            } else if (nodeData.content) {
+                showResult(nodeData);
+                setTimeout(drawAllLines, 50);
+            }
+        }
+
+        function renderRow(level, nodes) {
+            const rowEl = document.getElementById(`row-${level}`);
+            if(!rowEl) return;
+            rowEl.innerHTML = '';
+            
+            nodes.forEach((node, index) => {
+                const btn = document.createElement('div');
+                btn.id = `node-${node.id}`;
+                
+                // Initial creation (not clicked yet, so not dimmed)
+                btn.className = `tree-node rounded-2xl p-5 border-2 flex flex-col items-start node-hover bg-white border-slate-200 shadow-md node-sprout`;
+                btn.style.animationDelay = `${index * 0.1}s`;
+                
+                let html = `
+                    <div class="card-title font-black text-lg mb-1 text-slate-700 leading-tight">${node.label}</div>
+                    ${node.desc ? `<div class="card-desc text-xs font-bold uppercase tracking-wider text-slate-400">${node.desc}</div>` : ''}
+                `;
+                
+                btn.innerHTML = html;
+                btn.onclick = () => handleNodeClick(node, level);
+                rowEl.appendChild(btn);
+            });
+        }
+
+        // --- 4. SVG LINE DRAWING ---
+        function drawAllLines() {
+            const svgDefs = document.getElementById('svg-defs');
+            svgDefs.innerHTML = ''; 
+            
+            const pathsToDraw = document.querySelectorAll('#tree-svg path');
+            pathsToDraw.forEach(p => p.remove());
+
+            if (activeNodes[0]) drawConnections(0, activeNodes[0]);
+            if (activeNodes[1]) drawConnections(1, activeNodes[1]);
+            if (activeNodes[2]) drawConnections(2, activeNodes[2]);
+        }
+
+        function drawConnections(level, parentId) {
+            const svg = document.getElementById('tree-svg');
+            const svgDefs = document.getElementById('svg-defs');
+            const canvasRect = document.getElementById('tree-canvas').getBoundingClientRect();
+            
+            const parentEl = document.getElementById(`node-${parentId}`);
+            if (!parentEl) return;
+            const parentRect = parentEl.getBoundingClientRect();
+            const parentData = findNodeById([treeData], parentId);
+            
+            // X center, Y bottom
+            const startX = parentRect.left + parentRect.width / 2 - canvasRect.left;
+            const startY = parentRect.bottom - canvasRect.top; 
+
+            const childRow = document.getElementById(`row-${level + 1}`);
+            if(!childRow || childRow.children.length === 0) return;
+
+            Array.from(childRow.children).forEach((childEl, index) => {
+                const childId = childEl.id.replace('node-', '');
+                const childData = findNodeById([treeData], childId);
+                
+                const childRect = childEl.getBoundingClientRect();
+                // X center, Y top
+                const endX = childRect.left + childRect.width / 2 - canvasRect.left;
+                const endY = childRect.top - canvasRect.top;
+
+                const gradId = `grad-${parentId}-${childId}`;
+                const gradientHtml = `
+                    <linearGradient id="${gradId}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="${themeMap[parentData.theme].svg}" stop-opacity="0.8"/>
+                        <stop offset="100%" stop-color="${themeMap[childData.theme].svg}" stop-opacity="0.3"/>
+                    </linearGradient>
+                `;
+                svgDefs.insertAdjacentHTML('beforeend', gradientHtml);
+
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                const curveForce = Math.abs(endY - startY) * 0.45;
+                const d = `M ${startX} ${startY} C ${startX} ${startY + curveForce}, ${endX} ${endY - curveForce}, ${endX} ${endY}`;
+                
+                path.setAttribute('d', d);
+                path.setAttribute('stroke', `url(#${gradId})`);
+                path.setAttribute('stroke-width', '4');
+                path.setAttribute('fill', 'none');
+                path.setAttribute('stroke-linecap', 'round');
+
+                svg.appendChild(path);
+
+                const length = path.getTotalLength();
+                path.style.strokeDasharray = length;
+                path.style.strokeDashoffset = length;
+                path.getBoundingClientRect(); 
+                path.style.transition = `stroke-dashoffset 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) ${index * 0.08}s`;
+                path.style.strokeDashoffset = '0';
+            });
+        }
+
+        // --- 5. RESULT PANEL ---
+        function showResult(nodeData) {
+            const panel = document.getElementById('result-panel');
+            const contentDiv = document.getElementById('panel-content');
+            const theme = themeMap[nodeData.theme];
+
+            // Setup top bar color
+            const topBar = document.getElementById('panel-top-bar');
+            topBar.className = `absolute top-0 left-0 w-full h-3 ${theme.bg}`;
+
+            // Inject Content
+            contentDiv.innerHTML = `
+                <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full ${theme.bg} text-white font-bold text-xs uppercase tracking-widest mb-6">
+                    Grammar Note
+                </div>
+                <h3 class="text-3xl md:text-5xl font-black text-slate-800 mb-8">${nodeData.content.title}</h3>
+                <div class="prose prose-lg prose-slate max-w-none">
+                    ${nodeData.content.body}
+                </div>
+            `;
+
+            panel.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                panel.classList.add('slide-up');
+                setTimeout(() => {
+                    panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 300);
+            });
+        }
+    </script>
+</body>
+</html>
